@@ -15,7 +15,13 @@ pub fn derive_key(app_data_dir: &str) -> String {
     let mut h2 = DefaultHasher::new();
     raw.hash(&mut h1);
     format!("conductr-{}", raw).hash(&mut h2);
-    format!("{:016x}{:016x}{:016x}{:016x}", h1.finish(), h2.finish(), h1.finish() ^ h2.finish(), h2.finish() ^ 0xdeadbeef_cafebabe)
+    format!(
+        "{:016x}{:016x}{:016x}{:016x}",
+        h1.finish(),
+        h2.finish(),
+        h1.finish() ^ h2.finish(),
+        h2.finish() ^ 0xdeadbeef_cafebabe
+    )
 }
 
 /// Open (or create) the encrypted SQLite database, apply the key, and run migrations.
@@ -32,7 +38,9 @@ pub fn establish_connection(db_path: &str, passphrase: &str) -> SqliteConnection
     diesel::sql_query("PRAGMA foreign_keys = ON;")
         .execute(&mut conn)
         .expect("Failed to enable foreign keys");
-
+    // reset the db entirely if the key is wrong (i.e. first time run after a failed run)
+    conn.revert_all_migrations(MIGRATIONS)
+        .expect("failed to revert migraitons");
     conn.run_pending_migrations(MIGRATIONS)
         .expect("Failed to run database migrations");
 

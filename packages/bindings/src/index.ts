@@ -5,8 +5,13 @@
 
 
 export const commands = {
-async getModels() : Promise<ModelInfo[]> {
-    return await TAURI_INVOKE("get_models");
+async getModels() : Promise<Result<ModelInfo[], string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("get_models") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 },
 async getSetting(key: string) : Promise<Result<string | null, string>> {
     try {
@@ -72,6 +77,30 @@ async deleteAgent(id: number) : Promise<Result<null, string>> {
     else return { status: "error", error: e  as any };
 }
 },
+async createEdge(input: CreateEdgeInput) : Promise<Result<Edge, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("create_edge", { input }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async listEdges(teamId: number) : Promise<Result<Edge[], string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("list_edges", { teamId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async deleteEdge(id: number) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("delete_edge", { id }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async createConversation(teamId: number) : Promise<Result<Conversation, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("create_conversation", { teamId }) };
@@ -116,9 +145,11 @@ async listMessages(conversationId: string) : Promise<Result<Message[], string>> 
 
 /** user-defined types **/
 
-export type Agent = { id: number; team_id: number; name: string; role: string; position: number; model: string; provider: string; personality: string; soul: string; created_at: string; updated_at: string }
+export type Agent = { id: number; team_id: number; name: string; role: string; x: number; y: number; model: string; provider: string; personality: string; soul: string; created_at: string; updated_at: string }
 export type Conversation = { id: string; team_id: number; created_at: string; updated_at: string }
-export type CreateAgentInput = { team_id: number; name: string; role: string; position: number; model: string; provider: string; personality: string | null; soul: string | null }
+export type CreateAgentInput = { team_id: number; name: string; role: string; x: number; y: number; model: string; provider: string; personality: string | null; soul: string | null }
+export type CreateEdgeInput = { team_id: number; source_agent_id: number; target_agent_id: number; label: string | null; source_handle: string | null; target_handle: string | null }
+export type Edge = { id: number; team_id: number; source_agent_id: number; target_agent_id: number; label: string; source_handle: string; target_handle: string; created_at: string }
 export type Message = { id: string; conversation_id: string; sender: number | null; content: string; created_at: string }
 export type ModelInfo = { name: string; provider: ProviderKind }
 export type ProviderKind = "OpenAI" | "Anthropic" | "Ollama"

@@ -22,13 +22,27 @@ diesel::table! {
         team_id -> Integer,
         name -> Text,
         role -> Text,
-        position -> Integer,
+        x -> Integer,
+        y -> Integer,
         model -> Text,
         provider -> Text,
         personality -> Text,
         soul -> Text,
         created_at -> Text,
         updated_at -> Text,
+    }
+}
+
+diesel::table! {
+    edges (id) {
+        id -> Integer,
+        team_id -> Integer,
+        source_agent_id -> Integer,
+        target_agent_id -> Integer,
+        label -> Text,
+        source_handle -> Text,
+        target_handle -> Text,
+        created_at -> Text,
     }
 }
 
@@ -52,7 +66,8 @@ diesel::table! {
 }
 
 diesel::joinable!(agents -> teams (team_id));
+diesel::joinable!(edges -> teams (team_id));
 diesel::joinable!(conversations -> teams (team_id));
 diesel::joinable!(messages -> conversations (conversation_id));
 
-diesel::allow_tables_to_appear_in_same_query!(settings, teams, agents, conversations, messages,);
+diesel::allow_tables_to_appear_in_same_query!(settings, teams, agents, edges, conversations, messages,);

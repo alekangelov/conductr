@@ -9,7 +9,7 @@ use tauri::Manager;
 
 fn builder() -> tauri_specta::Builder<tauri::Wry> {
     tauri_specta::Builder::<tauri::Wry>::new().commands(tauri_specta::collect_commands![
-        settings::get_models,
+        commands::settings::get_models,
         commands::settings::get_setting,
         commands::settings::set_setting,
         commands::teams::create_team,
@@ -18,6 +18,9 @@ fn builder() -> tauri_specta::Builder<tauri::Wry> {
         commands::agents::create_agent,
         commands::agents::list_agents,
         commands::agents::delete_agent,
+        commands::edges::create_edge,
+        commands::edges::list_edges,
+        commands::edges::delete_edge,
         commands::conversations::create_conversation,
         commands::conversations::list_conversations,
         commands::messages::add_message,

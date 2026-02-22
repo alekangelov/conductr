@@ -17,7 +17,8 @@ pub fn create_agent(input: CreateAgentInput, state: State<DbState>) -> Result<Ag
             team_id: input.team_id,
             name: &input.name,
             role: &input.role,
-            position: input.position,
+            x: input.x,
+            y: input.y,
             model: &input.model,
             provider: &input.provider,
             personality: &personality,
@@ -35,7 +36,7 @@ pub fn list_agents(team_id: i32, state: State<DbState>) -> Result<Vec<Agent>, St
     agents::table
         .filter(agents::team_id.eq(team_id))
         .select(Agent::as_select())
-        .order(agents::position.asc())
+        .order(agents::x.asc())
         .load(&mut *conn)
         .map_err(|e| e.to_string())
 }

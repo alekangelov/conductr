@@ -9,14 +9,9 @@ const items: NavItem[] = [
     href: "/crews",
   },
   {
-    label: "Structures",
+    label: "Crews",
     icon: <HugeiconsIcon icon={Bot} size={18} />,
-    href: "/agents",
-  },
-  {
-    label: "Models",
-    icon: <HugeiconsIcon icon={Cpu} size={18} />,
-    href: "/models",
+    href: "/crews",
   },
 ];
 
