@@ -70,7 +70,7 @@ Assign the right model to the right agent. Give Sam Opus for planning, Dev Haiku
 
 | Layer    | Technology                                 |
 | -------- | ------------------------------------------ |
-| Backend  | Rust (Axum, Tokio)                         |
+| Backend  | Rust                                       |
 | Frontend | React Router (Remix)                       |
 | Local DB | SQLite                                     |
 | Models   | Anthropic, OpenAI, Ollama (bring your own) |
