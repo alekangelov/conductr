@@ -1,4 +1,9 @@
-import { type Agent, type ModelInfo, commands } from "@conductr/bindings";
+import {
+  commands,
+  type Agent,
+  type Edge as DbEdge,
+  type ModelInfo,
+} from "@conductr/bindings";
 import { Badge } from "@conductr/ui/components/ui/badge.js";
 import { Button } from "@conductr/ui/components/ui/button.js";
 import { Input } from "@conductr/ui/components/ui/input.js";
@@ -264,7 +269,6 @@ function AgentPanel({
         team_id: teamId,
         name: name.trim(),
         role: role.trim(),
-        position: agent.position,
         x: agent.x,
         y: agent.y,
         model,
@@ -284,7 +288,6 @@ function AgentPanel({
         team_id: teamId,
         name: name.trim(),
         role: role.trim(),
-        position: 0,
         x: panelState.pendingX,
         y: panelState.pendingY,
         model,
@@ -492,23 +495,17 @@ function AgentPanel({
   );
 }
 
-// ─── Edges localStorage helpers ────────────────────────────────────────────────
+// ─── DB Edge ↔ ReactFlow Edge converters ──────────────────────────────────────
 
-function edgesKey(teamId: number) {
-  return `org-chart-edges-${teamId}`;
-}
-
-function loadEdges(teamId: number): Edge[] {
-  try {
-    const raw = localStorage.getItem(edgesKey(teamId));
-    return raw ? JSON.parse(raw) : [];
-  } catch {
-    return [];
-  }
-}
-
-function saveEdges(teamId: number, edges: Edge[]) {
-  localStorage.setItem(edgesKey(teamId), JSON.stringify(edges));
+function dbEdgeToFlowEdge(e: DbEdge): Edge {
+  return {
+    id: String(e.id),
+    source: String(e.source_agent_id),
+    target: String(e.target_agent_id),
+    sourceHandle: e.source_handle || null,
+    targetHandle: e.target_handle || null,
+    label: e.label || undefined,
+  };
 }
 
 // ─── Agent → ReactFlow Node ────────────────────────────────────────────────────
@@ -548,14 +545,18 @@ export default function CrewChart() {
   const [panelState, setPanelState] = useState<PanelState | null>(null);
 
   const agentsRef = useRef<Map<number, Agent>>(new Map());
+  // Map from ReactFlow edge id (string) → DB edge id (number)
+  const edgeDbIdRef = useRef<Map<string, number>>(new Map());
 
   useEffect(() => {
     async function load() {
-      const [teamsResult, agentsResult, modelsResult] = await Promise.all([
-        commands.listTeams(),
-        commands.listAgents(teamId),
-        commands.getModels(),
-      ]);
+      const [teamsResult, agentsResult, modelsResult, edgesResult] =
+        await Promise.all([
+          commands.listTeams(),
+          commands.listAgents(teamId),
+          commands.getModels(),
+          commands.listEdges(teamId),
+        ]);
 
       if (teamsResult.status === "ok") {
         const team = teamsResult.data.find((t) => t.id === teamId);
@@ -572,7 +573,15 @@ export default function CrewChart() {
         toast.error(`Failed to load agents: ${agentsResult.error}`);
       }
 
-      setEdges(loadEdges(teamId));
+      if (edgesResult.status === "ok") {
+        for (const e of edgesResult.data) {
+          edgeDbIdRef.current.set(String(e.id), e.id);
+        }
+        setEdges(edgesResult.data.map(dbEdgeToFlowEdge));
+      } else {
+        toast.error(`Failed to load edges: ${edgesResult.error}`);
+      }
+
       setLoading(false);
     }
 
@@ -580,19 +589,42 @@ export default function CrewChart() {
   }, [teamId, setNodes, setEdges]);
 
   const handleEdgesChange = useCallback(
-    (changes: Parameters<typeof onEdgesChange>[0]) => {
+    async (changes: Parameters<typeof onEdgesChange>[0]) => {
+      // Delete edges from DB when removed
+      for (const change of changes) {
+        if (change.type === "remove") {
+          const dbId = edgeDbIdRef.current.get(change.id);
+          if (dbId !== undefined) {
+            edgeDbIdRef.current.delete(change.id);
+            await commands.deleteEdge(dbId);
+          }
+        }
+      }
       onEdgesChange(changes);
     },
     [onEdgesChange],
   );
 
   const onConnect = useCallback(
-    (connection: Connection) => {
-      setEdges((eds) => {
-        const next = addEdge(connection, eds);
-        saveEdges(teamId, next);
-        return next;
+    async (connection: Connection) => {
+      const result = await commands.createEdge({
+        team_id: teamId,
+        source_agent_id: Number(connection.source),
+        target_agent_id: Number(connection.target),
+        label: null,
+        source_handle: connection.sourceHandle ?? null,
+        target_handle: connection.targetHandle ?? null,
       });
+
+      if (result.status === "error") {
+        toast.error(`Failed to create connection: ${result.error}`);
+        return;
+      }
+
+      const dbEdge = result.data;
+      const flowEdge = dbEdgeToFlowEdge(dbEdge);
+      edgeDbIdRef.current.set(flowEdge.id, dbEdge.id);
+      setEdges((eds) => addEdge({ ...connection, id: flowEdge.id }, eds));
     },
     [setEdges, teamId],
   );
@@ -630,15 +662,48 @@ export default function CrewChart() {
           ),
         );
 
+        // Re-create DB edges that referenced the old agent ID
         setEdges((eds) => {
-          const next = eds.map((e) => ({
-            ...e,
-            source:
-              e.source === String(agent.id) ? String(updated.id) : e.source,
-            target:
-              e.target === String(agent.id) ? String(updated.id) : e.target,
-          }));
-          saveEdges(teamId, next);
+          const next = eds.map((e) => {
+            const oldSource = e.source === String(agent.id);
+            const oldTarget = e.target === String(agent.id);
+            if (!oldSource && !oldTarget) return e;
+            return {
+              ...e,
+              source: oldSource ? String(updated.id) : e.source,
+              target: oldTarget ? String(updated.id) : e.target,
+            };
+          });
+
+          // Update DB edges for any that changed
+          for (const e of next) {
+            const dbId = edgeDbIdRef.current.get(e.id);
+            if (dbId === undefined) continue;
+            const old = eds.find((o) => o.id === e.id);
+            if (!old || (old.source === e.source && old.target === e.target))
+              continue;
+            // Delete old and re-create with new agent IDs
+            commands.deleteEdge(dbId).then((delRes) => {
+              if (delRes.status === "error") return;
+              commands
+                .createEdge({
+                  team_id: teamId,
+                  source_agent_id: Number(e.source),
+                  target_agent_id: Number(e.target),
+                  label: (e.label as string) ?? null,
+                  source_handle: e.sourceHandle ?? null,
+                  target_handle: e.targetHandle ?? null,
+                })
+                .then((createRes) => {
+                  if (createRes.status === "ok") {
+                    edgeDbIdRef.current.delete(e.id);
+                    const newFlow = dbEdgeToFlowEdge(createRes.data);
+                    edgeDbIdRef.current.set(newFlow.id, createRes.data.id);
+                  }
+                });
+            });
+          }
+
           return next;
         });
       }
@@ -688,15 +753,13 @@ export default function CrewChart() {
             : n,
         ),
       );
-      setEdges((eds) => {
-        const next = eds.map((e) => ({
+      setEdges((eds) =>
+        eds.map((e) => ({
           ...e,
           source: e.source === String(oldId) ? String(agent.id) : e.source,
           target: e.target === String(oldId) ? String(agent.id) : e.target,
-        }));
-        saveEdges(teamId, next);
-        return next;
-      });
+        })),
+      );
     }
     setPanelState(null);
   }
@@ -704,12 +767,15 @@ export default function CrewChart() {
   function handleDeleted(agentId: number) {
     agentsRef.current.delete(agentId);
     setNodes((nds) => nds.filter((n) => n.id !== String(agentId)));
+    // DB cascade deletes edges; just clean up local state
     setEdges((eds) => {
-      const next = eds.filter(
+      const removed = eds.filter(
+        (e) => e.source === String(agentId) || e.target === String(agentId),
+      );
+      for (const e of removed) edgeDbIdRef.current.delete(e.id);
+      return eds.filter(
         (e) => e.source !== String(agentId) && e.target !== String(agentId),
       );
-      saveEdges(teamId, next);
-      return next;
     });
     setPanelState(null);
   }
