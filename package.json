@@ -1,0 +1,21 @@
+{
+	"name": "conductr",
+	"version": "1.0.0",
+	"description": "",
+	"main": "index.js",
+	"scripts": {
+		"test": "echo \"Error: no test specified\" && exit 1",
+		"dev": "pnpm --filter app dev",
+		"build": "pnpm --filter app build",
+		"app:dev": "env WEBKIT_DISABLE_DMABUF_RENDERER=1 cargo tauri dev",
+		"fix": "biome format --fix && biome check --write --unsafe",
+		"podman:dev": "podman-compose -f ./podman-compose.dev.yaml up --build"
+	},
+	"keywords": [],
+	"author": "",
+	"license": "ISC",
+	"packageManager": "pnpm@10.29.3",
+	"devDependencies": {
+		"@biomejs/biome": "2.4.4"
+	}
+}

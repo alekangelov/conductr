@@ -1,0 +1,11 @@
+{
+    "name": "@conductr/bindings",
+    "version": "1.0.0",
+    "description": "",
+    "exports": {
+        ".": "./src/index.ts"
+    },
+    "dependencies": {
+        "@tauri-apps/api": "2.10.1"
+    }
+}
